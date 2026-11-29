@@ -59,6 +59,50 @@ function sendTextFrame(socket, text) {
   socket.write(Buffer.concat([header, payload]));
 }
 
+function parseFrame(buffer) {
+  if (buffer.length < 2) return null;
+
+  const firstByte = buffer[0];
+  const secondByte = buffer[1];
+
+  const opcode = firstByte & 0x0f;
+  const masked = (secondByte & 0x80) !== 0;
+  let payloadLength = secondByte & 0x7f;
+  let offset = 2;
+
+  if (payloadLength === 126) {
+    if (buffer.length < offset + 2) return null;
+    payloadLength = buffer.readUInt16BE(offset);
+    offset += 2;
+  } else if (payloadLength === 127) {
+    if (buffer.length < offset + 8) return null;
+    const high = buffer.readUInt32BE(offset);
+    const low = buffer.readUInt32BE(offset + 4);
+    if (high !== 0) return null;
+    payloadLength = low;
+    offset += 8;
+  }
+
+  let maskKey = null;
+  if (masked) {
+    if (buffer.length < offset + 4) return null;
+    maskKey = buffer.subarray(offset, offset + 4);
+    offset += 4;
+  }
+
+  if (buffer.length < offset + payloadLength) return null;
+
+  const payload = Buffer.from(buffer.subarray(offset, offset + payloadLength));
+
+  if (masked && maskKey) {
+    for (let i = 0; i < payload.length; i++) {
+      payload[i] ^= maskKey[i % 4];
+    }
+  }
+
+  return { opcode, payload };
+}
+
 server.on('upgrade', (req, socket) => {
   const key = req.headers['sec-websocket-key'];
   if (!key) {
@@ -82,6 +126,29 @@ server.on('upgrade', (req, socket) => {
   console.log('WebSocket client connected');
   sendTextFrame(socket, 'Connected to Kanban WS server');
 
-  socket.on('close', () => console.log('WebSocket client disconnected'));
+  socket.on('data', (buffer) => {
+    const frame = parseFrame(buffer);
+    if (!frame) {
+      console.log('Incomplete frame or parse error');
+      return;
+    }
+
+    if (frame.opcode === 0x1) {
+      const text = frame.payload.toString('utf8');
+      console.log('Received text:', text);
+
+      try {
+        const message = JSON.parse(text);
+        console.log('Parsed JSON:', message);
+      } catch {
+        console.log('Not JSON, ignoring');
+      }
+    } else if (frame.opcode === 0x8) {
+      console.log('Client sent close frame');
+      socket.end();
+    } else if (frame.opcode === 0x9) {
+      sendTextFrame(socket, frame.payload.toString('utf8'));
+    }
+  });
   socket.on('error', () => socket.destroy());
 });

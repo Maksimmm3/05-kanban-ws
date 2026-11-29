@@ -30,6 +30,7 @@
     <h1>Kanban WS</h1>
     <p class="status" id="status">Connecting…</p>
     <div id="log"></div>
+    <button id="ping">Send test message</button>
 
     <script>
       const statusEl = document.getElementById('status');
@@ -53,6 +54,12 @@
       ws.addEventListener('error', () => {
         statusEl.textContent = 'Error';
         statusEl.style.color = 'red';
+      });
+
+      document.getElementById('ping').addEventListener('click', () => {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ action: 'ping', ts: Date.now() }));
+        }
       });
     </script>
   </body>
