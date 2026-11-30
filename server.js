@@ -32,6 +32,32 @@ const server = http.createServer((req, res) => {
   });
 });
 
+const board = {
+  columns: [
+    {
+      id: 'backlog',
+      title: 'Backlog',
+      cards: [
+        { id: 1, title: 'Design database schema' },
+        { id: 2, title: 'Write project README' },
+      ],
+    },
+    {
+      id: 'todo',
+      title: 'To Do',
+      cards: [{ id: 3, title: 'Implement WebSocket parser' }],
+    },
+    {
+      id: 'progress',
+      title: 'In Progress',
+      cards: [{ id: 4, title: 'Build Kanban UI' }],
+    },
+    { id: 'done', title: 'Done', cards: [] },
+  ],
+};
+
+const clients = new Set();
+
 server.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
 });
@@ -103,6 +129,40 @@ function parseFrame(buffer) {
   return { opcode, payload };
 }
 
+function broadcast(text) {
+  for (const client of clients) {
+    try {
+      sendTextFrame(client, text);
+    } catch {
+      clients.delete(client);
+    }
+  }
+}
+
+function broadcastState() {
+  broadcast(JSON.stringify({ type: 'state', board }));
+}
+
+function applyMove(cardId, toColumnId) {
+  let card = null;
+
+  for (const col of board.columns) {
+    const idx = col.cards.findIndex((c) => c.id === cardId);
+    if (idx !== -1) {
+      card = col.cards.splice(idx, 1)[0];
+      break;
+    }
+  }
+
+  if (!card) return false;
+
+  const target = board.columns.find((c) => c.id === toColumnId);
+  if (!target) return false;
+
+  target.cards.push(card);
+  return true;
+}
+
 server.on('upgrade', (req, socket) => {
   const key = req.headers['sec-websocket-key'];
   if (!key) {
@@ -126,6 +186,9 @@ server.on('upgrade', (req, socket) => {
   console.log('WebSocket client connected');
   sendTextFrame(socket, 'Connected to Kanban WS server');
 
+  clients.add(socket);
+  broadcastState();
+
   socket.on('data', (buffer) => {
     const frame = parseFrame(buffer);
     if (!frame) {
@@ -139,6 +202,17 @@ server.on('upgrade', (req, socket) => {
 
       try {
         const message = JSON.parse(text);
+        if (message.action === 'move') {
+          const ok = applyMove(message.id, message.to);
+          if (ok) {
+            broadcastState();
+          } else {
+            sendTextFrame(
+              socket,
+              JSON.stringify({ type: 'error', message: 'Move failed' }),
+            );
+          }
+        }
         console.log('Parsed JSON:', message);
       } catch {
         console.log('Not JSON, ignoring');
@@ -149,6 +223,10 @@ server.on('upgrade', (req, socket) => {
     } else if (frame.opcode === 0x9) {
       sendTextFrame(socket, frame.payload.toString('utf8'));
     }
+  });
+  socket.on('close', () => {
+    clients.delete(socket);
+    console.log('WebSocket client disconnected');
   });
   socket.on('error', () => socket.destroy());
 });

@@ -7,43 +7,87 @@
     <style>
       body {
         font-family: system-ui, sans-serif;
-        max-width: 600px;
-        margin: 2rem auto;
-        padding: 0 1rem;
+        margin: 0;
+        padding: 2rem;
+        background: #fafafa;
+        color: #222;
+      }
+      h1 {
+        margin-top: 0;
       }
       .status {
         color: #666;
+        margin-bottom: 1rem;
       }
-      #log {
-        background: #f5f5f5;
-        border: 1px solid #ddd;
+      #board {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 1rem;
+      }
+      .column {
+        background: #f0f0f0;
+        border-radius: 8px;
+        padding: 0.75rem;
+        min-height: 200px;
+      }
+      .column h2 {
+        font-size: 0.95rem;
+        margin: 0 0 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #555;
+      }
+      .card {
+        background: #fff;
         border-radius: 6px;
-        padding: 1rem;
-        min-height: 100px;
-        font-family: monospace;
-        font-size: 14px;
-        white-space: pre-wrap;
+        padding: 0.6rem 0.75rem;
+        margin-bottom: 0.5rem;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .card-title {
+        font-size: 0.9rem;
+      }
+      .moves {
+        display: flex;
+        gap: 0.25rem;
+      }
+      .moves button {
+        border: 1px solid #ccc;
+        background: #fff;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 0.8rem;
+        padding: 0.1rem 0.4rem;
+      }
+      .moves button:hover {
+        background: #eee;
+      }
+      @media (max-width: 700px) {
+        #board {
+          grid-template-columns: 1fr;
+        }
       }
     </style>
   </head>
   <body>
     <h1>Kanban WS</h1>
     <p class="status" id="status">Connecting…</p>
-    <div id="log"></div>
-    <button id="ping">Send test message</button>
+    <div id="board"></div>
 
     <script>
       const statusEl = document.getElementById('status');
-      const logEl = document.getElementById('log');
+      const boardEl = document.getElementById('board');
       const ws = new WebSocket(`ws://${location.host}`);
+
+      const COLUMN_IDS = ['backlog', 'todo', 'progress', 'done'];
 
       ws.addEventListener('open', () => {
         statusEl.textContent = 'Connected';
         statusEl.style.color = 'green';
-      });
-
-      ws.addEventListener('message', (event) => {
-        logEl.textContent += `> ${event.data}\n`;
       });
 
       ws.addEventListener('close', () => {
@@ -56,11 +100,56 @@
         statusEl.style.color = 'red';
       });
 
-      document.getElementById('ping').addEventListener('click', () => {
-        if (ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ action: 'ping', ts: Date.now() }));
+      ws.addEventListener('message', (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.type === 'state') {
+          renderBoard(msg.board);
         }
       });
+
+      function renderBoard(board) {
+        boardEl.innerHTML = '';
+        for (const col of board.columns) {
+          const colEl = document.createElement('div');
+          colEl.className = 'column';
+
+          const title = document.createElement('h2');
+          title.textContent = col.title;
+          colEl.appendChild(title);
+
+          for (const card of col.cards) {
+            const cardEl = document.createElement('div');
+            cardEl.className = 'card';
+
+            const span = document.createElement('span');
+            span.className = 'card-title';
+            span.textContent = card.title;
+            cardEl.appendChild(span);
+
+            const moves = document.createElement('div');
+            moves.className = 'moves';
+
+            for (const targetId of COLUMN_IDS) {
+              if (targetId === col.id) continue;
+              const btn = document.createElement('button');
+              btn.textContent = targetId;
+              btn.addEventListener('click', () => sendMove(card.id, targetId));
+              moves.appendChild(btn);
+            }
+
+            cardEl.appendChild(moves);
+            colEl.appendChild(cardEl);
+          }
+
+          boardEl.appendChild(colEl);
+        }
+      }
+
+      function sendMove(id, to) {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ action: 'move', id, to }));
+        }
+      }
     </script>
   </body>
 </html>
