@@ -56,6 +56,8 @@ const board = {
   ],
 };
 
+let nextCardId = 5;
+
 const clients = new Set();
 
 server.listen(PORT, () => {
@@ -163,6 +165,29 @@ function applyMove(cardId, toColumnId) {
   return true;
 }
 
+function applyAdd(title, toColumnId) {
+  const trimmed = typeof title === 'string' ? title.trim() : '';
+  if (!trimmed) return null;
+
+  const target = board.columns.find((c) => c.id === toColumnId);
+  if (!target) return null;
+
+  const card = { id: nextCardId++, title: trimmed };
+  target.cards.push(card);
+  return card;
+}
+
+function applyRemove(cardId) {
+  for (const col of board.columns) {
+    const idx = col.cards.findIndex((c) => c.id === cardId);
+    if (idx !== -1) {
+      col.cards.splice(idx, 1);
+      return true;
+    }
+  }
+  return false;
+}
+
 server.on('upgrade', (req, socket) => {
   const key = req.headers['sec-websocket-key'];
   if (!key) {
@@ -198,7 +223,6 @@ server.on('upgrade', (req, socket) => {
 
     if (frame.opcode === 0x1) {
       const text = frame.payload.toString('utf8');
-      console.log('Received text:', text);
 
       try {
         const message = JSON.parse(text);
@@ -212,8 +236,27 @@ server.on('upgrade', (req, socket) => {
               JSON.stringify({ type: 'error', message: 'Move failed' }),
             );
           }
+        } else if (message.action === 'add') {
+          const card = applyAdd(message.title, message.to);
+          if (card) {
+            broadcastState();
+          } else {
+            sendTextFrame(
+              socket,
+              JSON.stringify({ type: 'error', message: 'Invalid card data' }),
+            );
+          }
+        } else if (message.action === 'remove') {
+          const ok = applyRemove(message.id);
+          if (ok) {
+            broadcastState();
+          } else {
+            sendTextFrame(
+              socket,
+              JSON.stringify({ type: 'error', message: 'Card not found' }),
+            );
+          }
         }
-        console.log('Parsed JSON:', message);
       } catch {
         console.log('Not JSON, ignoring');
       }

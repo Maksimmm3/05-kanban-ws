@@ -62,6 +62,18 @@
       .card-title {
         font-size: 0.9rem;
       }
+      .card .remove-btn {
+        border: none;
+        background: transparent;
+        color: #999;
+        font-size: 1.1rem;
+        line-height: 1;
+        cursor: pointer;
+        padding: 0 0.2rem;
+      }
+      .card .remove-btn:hover {
+        color: #d33;
+      }
       .moves {
         display: flex;
         gap: 0.25rem;
@@ -82,11 +94,52 @@
           grid-template-columns: 1fr;
         }
       }
+      .add-form {
+        display: flex;
+        gap: 0.5rem;
+        margin-bottom: 1rem;
+        flex-wrap: wrap;
+      }
+      .add-form input {
+        flex: 1 1 200px;
+        padding: 0.4rem 0.6rem;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        font: inherit;
+      }
+      .add-form select,
+      .add-form button {
+        padding: 0.4rem 0.6rem;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        font: inherit;
+        background: #fff;
+        cursor: pointer;
+      }
+      .add-form button:hover {
+        background: #eee;
+      }
     </style>
   </head>
   <body>
     <h1>Kanban WS</h1>
     <p class="status" id="status">Connecting…</p>
+    <form id="add-form" class="add-form">
+      <input
+        id="add-title"
+        type="text"
+        placeholder="New card title"
+        maxlength="120"
+        required
+      />
+      <select id="add-column">
+        <option value="backlog">Backlog</option>
+        <option value="todo">To Do</option>
+        <option value="progress">In Progress</option>
+        <option value="done">Done</option>
+      </select>
+      <button type="submit">Add</button>
+    </form>
     <div id="board"></div>
 
     <script>
@@ -139,6 +192,13 @@
             span.className = 'card-title';
             span.textContent = card.title;
             cardEl.appendChild(span);
+
+            const removeBtn = document.createElement('button');
+            removeBtn.className = 'remove-btn';
+            removeBtn.textContent = '×';
+            removeBtn.title = 'Delete card';
+            removeBtn.addEventListener('click', () => sendRemove(card.id));
+            cardEl.appendChild(removeBtn);
 
             colEl.appendChild(cardEl);
           }
@@ -198,6 +258,27 @@
       function sendMove(id, to) {
         if (ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ action: 'move', id, to }));
+        }
+      }
+
+      document.getElementById('add-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const titleInput = document.getElementById('add-title');
+        const columnSelect = document.getElementById('add-column');
+        const title = titleInput.value.trim();
+        if (!title) return;
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(
+            JSON.stringify({ action: 'add', title, to: columnSelect.value }),
+          );
+        }
+        titleInput.value = '';
+        titleInput.focus();
+      });
+
+      function sendRemove(id) {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ action: 'remove', id }));
         }
       }
     </script>
