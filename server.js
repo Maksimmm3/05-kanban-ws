@@ -6,6 +6,30 @@ const path = require('node:path');
 const PORT = process.env.PORT || 3000;
 const WEBSOCKET_MAGIC = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
+const { DatabaseSync } = require('node:sqlite');
+
+const db = new DatabaseSync('kanban.db');
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS cards (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    column_id TEXT NOT NULL,
+    position INTEGER NOT NULL
+  )
+`);
+
+const count = db.prepare('SELECT COUNT(*) AS n FROM cards').get();
+if (count.n === 0) {
+  const insert = db.prepare(
+    'INSERT INTO cards (title, column_id, position) VALUES (?, ?, ?)',
+  );
+  insert.run('Design database schema', 'backlog', 0);
+  insert.run('Write project README', 'backlog', 1);
+  insert.run('Implement WebSocket parser', 'todo', 0);
+  insert.run('Build Kanban UI', 'progress', 0);
+}
+
 const server = http.createServer((req, res) => {
   const urlPath = req.url === '/' ? '/index.html' : req.url;
   const filePath = path.join(__dirname, 'public', urlPath);
@@ -56,12 +80,38 @@ const board = {
   ],
 };
 
+const COLUMNS = [
+  { id: 'backlog', title: 'Backlog' },
+  { id: 'todo', title: 'To Do' },
+  { id: 'progress', title: 'In Progress' },
+  { id: 'done', title: 'Done' },
+];
+
+function getBoard() {
+  const rows = db
+    .prepare(
+      'SELECT id, title, column_id FROM cards ORDER BY column_id, position',
+    )
+    .all();
+
+  const columns = COLUMNS.map((col) => ({
+    id: col.id,
+    title: col.title,
+    cards: rows
+      .filter((r) => r.column_id === col.id)
+      .map((r) => ({ id: r.id, title: r.title })),
+  }));
+
+  return { columns };
+}
+
 let nextCardId = 5;
 
 const clients = new Set();
 
 server.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
+  console.log('Board from DB:', JSON.stringify(getBoard(), null, 2));
 });
 
 function sendTextFrame(socket, text) {
