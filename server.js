@@ -56,30 +56,6 @@ const server = http.createServer((req, res) => {
   });
 });
 
-const board = {
-  columns: [
-    {
-      id: 'backlog',
-      title: 'Backlog',
-      cards: [
-        { id: 1, title: 'Design database schema' },
-        { id: 2, title: 'Write project README' },
-      ],
-    },
-    {
-      id: 'todo',
-      title: 'To Do',
-      cards: [{ id: 3, title: 'Implement WebSocket parser' }],
-    },
-    {
-      id: 'progress',
-      title: 'In Progress',
-      cards: [{ id: 4, title: 'Build Kanban UI' }],
-    },
-    { id: 'done', title: 'Done', cards: [] },
-  ],
-};
-
 const COLUMNS = [
   { id: 'backlog', title: 'Backlog' },
   { id: 'todo', title: 'To Do' },
@@ -105,13 +81,10 @@ function getBoard() {
   return { columns };
 }
 
-let nextCardId = 5;
-
 const clients = new Set();
 
 server.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
-  console.log('Board from DB:', JSON.stringify(getBoard(), null, 2));
 });
 
 function sendTextFrame(socket, text) {
@@ -192,26 +165,28 @@ function broadcast(text) {
 }
 
 function broadcastState() {
-  broadcast(JSON.stringify({ type: 'state', board }));
+  broadcast(JSON.stringify({ type: 'state', board: getBoard() }));
 }
 
 function applyMove(cardId, toColumnId) {
-  let card = null;
-
-  for (const col of board.columns) {
-    const idx = col.cards.findIndex((c) => c.id === cardId);
-    if (idx !== -1) {
-      card = col.cards.splice(idx, 1)[0];
-      break;
-    }
-  }
-
+  const card = db.prepare('SELECT id FROM cards WHERE id = ?').get(cardId);
   if (!card) return false;
 
-  const target = board.columns.find((c) => c.id === toColumnId);
+  const target = COLUMNS.find((c) => c.id === toColumnId);
   if (!target) return false;
 
-  target.cards.push(card);
+  const maxPos = db
+    .prepare(
+      'SELECT COALESCE(MAX(position), -1) AS m FROM cards WHERE column_id = ?',
+    )
+    .get(toColumnId).m;
+
+  db.prepare('UPDATE cards SET column_id = ?, position = ? WHERE id = ?').run(
+    toColumnId,
+    maxPos + 1,
+    cardId,
+  );
+
   return true;
 }
 
@@ -219,23 +194,25 @@ function applyAdd(title, toColumnId) {
   const trimmed = typeof title === 'string' ? title.trim() : '';
   if (!trimmed) return null;
 
-  const target = board.columns.find((c) => c.id === toColumnId);
+  const target = COLUMNS.find((c) => c.id === toColumnId);
   if (!target) return null;
 
-  const card = { id: nextCardId++, title: trimmed };
-  target.cards.push(card);
-  return card;
+  const maxPos = db
+    .prepare(
+      'SELECT COALESCE(MAX(position), -1) AS m FROM cards WHERE column_id = ?',
+    )
+    .get(toColumnId).m;
+
+  const result = db
+    .prepare('INSERT INTO cards (title, column_id, position) VALUES (?, ?, ?)')
+    .run(trimmed, toColumnId, maxPos + 1);
+
+  return { id: Number(result.lastInsertRowid), title: trimmed };
 }
 
 function applyRemove(cardId) {
-  for (const col of board.columns) {
-    const idx = col.cards.findIndex((c) => c.id === cardId);
-    if (idx !== -1) {
-      col.cards.splice(idx, 1);
-      return true;
-    }
-  }
-  return false;
+  const result = db.prepare('DELETE FROM cards WHERE id = ?').run(cardId);
+  return result.changes > 0;
 }
 
 server.on('upgrade', (req, socket) => {
