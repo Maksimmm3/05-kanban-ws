@@ -82,13 +82,14 @@ function getBoard() {
 }
 
 const clients = new Set();
+const HEARTBEAT_INTERVAL = 30000;
+const HEARTBEAT_TIMEOUT = 10000;
 
 server.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
 });
 
-function sendTextFrame(socket, text) {
-  const payload = Buffer.from(text, 'utf8');
+function sendFrame(socket, opcode, payload) {
   const length = payload.length;
 
   if (length >= 65536) {
@@ -98,16 +99,28 @@ function sendTextFrame(socket, text) {
   let header;
   if (length < 126) {
     header = Buffer.alloc(2);
-    header[0] = 0x81; // FIN + text opcode
+    header[0] = 0x80 | opcode; // FIN + opcode
     header[1] = length;
   } else {
     header = Buffer.alloc(4);
-    header[0] = 0x81;
+    header[0] = 0x80 | opcode;
     header[1] = 126;
     header.writeUInt16BE(length, 2);
   }
 
   socket.write(Buffer.concat([header, payload]));
+}
+
+function sendTextFrame(socket, text) {
+  sendFrame(socket, 0x1, Buffer.from(text, 'utf8'));
+}
+
+function sendPingFrame(socket, payload = Buffer.alloc(0)) {
+  sendFrame(socket, 0x9, payload);
+}
+
+function sendPongFrame(socket, payload = Buffer.alloc(0)) {
+  sendFrame(socket, 0xa, payload);
 }
 
 function parseFrame(buffer) {
@@ -236,9 +249,9 @@ server.on('upgrade', (req, socket) => {
   );
 
   console.log('WebSocket client connected');
-  sendTextFrame(socket, 'Connected to Kanban WS server');
 
   clients.add(socket);
+  socket.isAlive = true;
   broadcastState();
 
   socket.on('data', (buffer) => {
@@ -291,7 +304,9 @@ server.on('upgrade', (req, socket) => {
       console.log('Client sent close frame');
       socket.end();
     } else if (frame.opcode === 0x9) {
-      sendTextFrame(socket, frame.payload.toString('utf8'));
+      sendPongFrame(socket, frame.payload);
+    } else if (frame.opcode === 0xa) {
+      socket.isAlive = true;
     }
   });
   socket.on('close', () => {
@@ -300,3 +315,16 @@ server.on('upgrade', (req, socket) => {
   });
   socket.on('error', () => socket.destroy());
 });
+
+setInterval(() => {
+  for (const socket of clients) {
+    if (socket.isAlive === false) {
+      console.log('Heartbeat timeout, closing socket');
+      socket.destroy();
+      clients.delete(socket);
+      continue;
+    }
+    socket.isAlive = false;
+    sendPingFrame(socket);
+  }
+}, HEARTBEAT_INTERVAL);
