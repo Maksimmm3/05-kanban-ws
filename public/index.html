@@ -145,30 +145,87 @@
     <script>
       const statusEl = document.getElementById('status');
       const boardEl = document.getElementById('board');
-      const ws = new WebSocket(`ws://${location.host}`);
 
       const COLUMN_IDS = ['backlog', 'todo', 'progress', 'done'];
 
-      ws.addEventListener('open', () => {
-        statusEl.textContent = 'Connected';
-        statusEl.style.color = 'green';
-      });
+      let ws = null;
+      let reconnectAttempt = 0;
+      let reconnectTimer = null;
 
-      ws.addEventListener('close', () => {
-        statusEl.textContent = 'Disconnected';
-        statusEl.style.color = 'red';
-      });
+      const RECONNECT_BASE = 1000; // 1 секунда
+      const RECONNECT_MAX = 30000; // 30 секунд
 
-      ws.addEventListener('error', () => {
-        statusEl.textContent = 'Error';
-        statusEl.style.color = 'red';
-      });
+      function connect() {
+        clearTimeout(reconnectTimer);
+        statusEl.textContent = 'Connecting…';
+        statusEl.style.color = '#666';
 
-      ws.addEventListener('message', (event) => {
-        const msg = JSON.parse(event.data);
-        if (msg.type === 'state') {
-          renderBoard(msg.board);
+        ws = new WebSocket(`ws://${location.host}`);
+
+        ws.addEventListener('open', () => {
+          reconnectAttempt = 0;
+          statusEl.textContent = 'Connected';
+          statusEl.style.color = 'green';
+        });
+
+        ws.addEventListener('message', (event) => {
+          let msg;
+          try {
+            msg = JSON.parse(event.data);
+          } catch {
+            console.warn('Non-JSON message from server:', event.data);
+            return;
+          }
+          if (msg.type === 'state') {
+            renderBoard(msg.board);
+          }
+        });
+
+        ws.addEventListener('close', () => {
+          scheduleReconnect();
+        });
+
+        ws.addEventListener('error', () => {
+          // 'error' всегда идёт перед 'close'; не дублируем логику
+        });
+      }
+
+      function scheduleReconnect() {
+        const delay = Math.min(
+          RECONNECT_BASE * 2 ** reconnectAttempt,
+          RECONNECT_MAX,
+        );
+        reconnectAttempt++;
+        statusEl.textContent = `Reconnecting in ${Math.round(delay / 1000)}s…`;
+        statusEl.style.color = 'orange';
+        reconnectTimer = setTimeout(connect, delay);
+      }
+
+      function sendMove(id, to) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ action: 'move', id, to }));
         }
+      }
+
+      function sendRemove(id) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ action: 'remove', id }));
+        }
+      }
+
+      document.getElementById('add-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const titleInput = document.getElementById('add-title');
+        const columnSelect = document.getElementById('add-column');
+        const title = titleInput.value.trim();
+        if (!title) return;
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(
+            JSON.stringify({ action: 'add', title, to: columnSelect.value }),
+          );
+        }
+        titleInput.value = '';
+        titleInput.focus();
       });
 
       function renderBoard(board) {
@@ -207,6 +264,7 @@
         }
       }
 
+      // Drag-and-drop (делегирование на boardEl)
       let draggedCardId = null;
 
       boardEl.addEventListener('dragstart', (e) => {
@@ -243,44 +301,16 @@
         const column = e.target.closest('.column');
         if (!column) return;
         e.preventDefault();
-
         boardEl
           .querySelectorAll('.column')
           .forEach((c) => c.classList.remove('drag-over'));
-
         const toColumnId = column.dataset.columnId;
         if (draggedCardId === null || !toColumnId) return;
-
         sendMove(draggedCardId, toColumnId);
         draggedCardId = null;
       });
 
-      function sendMove(id, to) {
-        if (ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ action: 'move', id, to }));
-        }
-      }
-
-      document.getElementById('add-form').addEventListener('submit', (e) => {
-        e.preventDefault();
-        const titleInput = document.getElementById('add-title');
-        const columnSelect = document.getElementById('add-column');
-        const title = titleInput.value.trim();
-        if (!title) return;
-        if (ws.readyState === WebSocket.OPEN) {
-          ws.send(
-            JSON.stringify({ action: 'add', title, to: columnSelect.value }),
-          );
-        }
-        titleInput.value = '';
-        titleInput.focus();
-      });
-
-      function sendRemove(id) {
-        if (ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ action: 'remove', id }));
-        }
-      }
+      connect();
     </script>
   </body>
 </html>
