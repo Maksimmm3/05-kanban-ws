@@ -9,16 +9,17 @@
   </head>
   <body>
     <h1>Kanban WS</h1>
-    <p class="status" id="status">Connecting…</p>
-    <form id="add-form" class="add-form">
+    <p class="status" id="status" aria-live="polite">Connecting…</p>
+    <form id="add-form" class="add-form" novalidate>
       <input
         id="add-title"
         type="text"
         placeholder="New card title"
         maxlength="120"
+        aria-describedby="form-error"
         required
       />
-      <select id="add-column">
+      <select id="add-column" aria-label="Column">
         <option value="backlog">Backlog</option>
         <option value="todo">To Do</option>
         <option value="progress">In Progress</option>
@@ -26,6 +27,12 @@
       </select>
       <button type="submit">Add</button>
     </form>
+    <p
+      id="form-error"
+      class="form-error"
+      role="alert"
+      aria-live="assertive"
+    ></p>
     <div id="board"></div>
   </body>
 </html>

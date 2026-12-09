@@ -2,6 +2,17 @@ const statusEl = document.getElementById('status');
 const boardEl = document.getElementById('board');
 
 const COLUMN_IDS = ['backlog', 'todo', 'progress', 'done'];
+const formErrorEl = document.getElementById('form-error');
+
+function showFormError(message) {
+  formErrorEl.textContent = message;
+  document.getElementById('add-title').setAttribute('aria-invalid', 'true');
+}
+
+function clearFormError() {
+  formErrorEl.textContent = '';
+  document.getElementById('add-title').removeAttribute('aria-invalid');
+}
 
 let ws = null;
 let reconnectAttempt = 0;
@@ -33,6 +44,9 @@ function connect() {
     }
     if (msg.type === 'state') {
       renderBoard(msg.board);
+    } else if (msg.type === 'error') {
+      showFormError(msg.message);
+      document.getElementById('add-title').focus();
     }
   });
 
@@ -67,13 +81,24 @@ function sendRemove(id) {
 
 document.getElementById('add-form').addEventListener('submit', (e) => {
   e.preventDefault();
+  clearFormError();
+
   const titleInput = document.getElementById('add-title');
   const columnSelect = document.getElementById('add-column');
   const title = titleInput.value.trim();
-  if (!title) return;
-  if (ws && ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify({ action: 'add', title, to: columnSelect.value }));
+
+  if (!title) {
+    showFormError('Please enter a card title.');
+    titleInput.focus();
+    return;
   }
+
+  if (!ws || ws.readyState !== WebSocket.OPEN) {
+    showFormError('Not connected. Please wait for reconnection.');
+    return;
+  }
+
+  ws.send(JSON.stringify({ action: 'add', title, to: columnSelect.value }));
   titleInput.value = '';
   titleInput.focus();
 });
