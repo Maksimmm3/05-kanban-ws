@@ -117,7 +117,6 @@ function renderBoard(board) {
     for (const card of col.cards) {
       const cardEl = document.createElement('div');
       cardEl.className = 'card';
-      cardEl.draggable = true;
       cardEl.dataset.cardId = card.id;
 
       const span = document.createElement('span');
@@ -139,50 +138,65 @@ function renderBoard(board) {
   }
 }
 
-// Drag-and-drop
-let draggedCardId = null;
+let pointerDrag = null;
 
-boardEl.addEventListener('dragstart', (e) => {
+boardEl.addEventListener('pointerdown', (e) => {
   const card = e.target.closest('.card');
   if (!card) return;
-  draggedCardId = Number(card.dataset.cardId);
+  if (e.button !== 0) return;
+
+  const cardId = Number(card.dataset.cardId);
+  if (!cardId) return;
+
+  pointerDrag = { cardId, cardEl: card };
+
+  card.setPointerCapture(e.pointerId);
   card.classList.add('dragging');
-  e.dataTransfer.effectAllowed = 'move';
-  e.dataTransfer.setData('text/plain', String(draggedCardId));
-});
-
-boardEl.addEventListener('dragend', (e) => {
-  const card = e.target.closest('.card');
-  if (card) card.classList.remove('dragging');
-  draggedCardId = null;
-});
-
-boardEl.addEventListener('dragover', (e) => {
-  const column = e.target.closest('.column');
-  if (!column) return;
   e.preventDefault();
-  e.dataTransfer.dropEffect = 'move';
-  column.classList.add('drag-over');
 });
 
-boardEl.addEventListener('dragleave', (e) => {
-  const column = e.target.closest('.column');
-  if (!column) return;
-  if (column.contains(e.relatedTarget)) return;
-  column.classList.remove('drag-over');
-});
+boardEl.addEventListener('pointermove', (e) => {
+  if (!pointerDrag) return;
 
-boardEl.addEventListener('drop', (e) => {
-  const column = e.target.closest('.column');
-  if (!column) return;
-  e.preventDefault();
+  const card = pointerDrag.cardEl;
+  if (!card.hasPointerCapture(e.pointerId)) return;
+
+  const column = document
+    .elementFromPoint(e.clientX, e.clientY)
+    ?.closest('.column');
   boardEl
     .querySelectorAll('.column')
     .forEach((c) => c.classList.remove('drag-over'));
-  const toColumnId = column.dataset.columnId;
-  if (draggedCardId === null || !toColumnId) return;
-  sendMove(draggedCardId, toColumnId);
-  draggedCardId = null;
+  if (column) column.classList.add('drag-over');
+});
+
+boardEl.addEventListener('pointerup', (e) => {
+  if (!pointerDrag) return;
+
+  const card = pointerDrag.cardEl;
+  card.releasePointerCapture(e.pointerId);
+  card.classList.remove('dragging');
+  boardEl
+    .querySelectorAll('.column')
+    .forEach((c) => c.classList.remove('drag-over'));
+
+  const column = document
+    .elementFromPoint(e.clientX, e.clientY)
+    ?.closest('.column');
+  if (column && column.dataset.columnId) {
+    sendMove(pointerDrag.cardId, column.dataset.columnId);
+  }
+
+  pointerDrag = null;
+});
+
+boardEl.addEventListener('pointercancel', (e) => {
+  if (!pointerDrag) return;
+  pointerDrag.cardEl.classList.remove('dragging');
+  boardEl
+    .querySelectorAll('.column')
+    .forEach((c) => c.classList.remove('drag-over'));
+  pointerDrag = null;
 });
 
 connect();
