@@ -81,6 +81,5 @@ Open the same URL in a second tab to test real-time synchronization.
 
 ## Known Limitations
 
-- Native HTML5 drag-and-drop is not optimized for touch devices.
 - No authentication — all connected clients can modify the shared board.
 - SQLite synchronous operations block the event loop during database queries.

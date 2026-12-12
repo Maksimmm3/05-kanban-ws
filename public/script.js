@@ -145,10 +145,18 @@ boardEl.addEventListener('pointerdown', (e) => {
   if (!card) return;
   if (e.button !== 0) return;
 
+  if (e.target.closest('button')) return;
+
   const cardId = Number(card.dataset.cardId);
   if (!cardId) return;
 
-  pointerDrag = { cardId, cardEl: card };
+  const ghost = card.cloneNode(true);
+  ghost.classList.add('card-ghost');
+  ghost.style.left = `${e.clientX}px`;
+  ghost.style.top = `${e.clientY}px`;
+  document.body.appendChild(ghost);
+
+  pointerDrag = { cardId, cardEl: card, ghost };
 
   card.setPointerCapture(e.pointerId);
   card.classList.add('dragging');
@@ -160,6 +168,9 @@ boardEl.addEventListener('pointermove', (e) => {
 
   const card = pointerDrag.cardEl;
   if (!card.hasPointerCapture(e.pointerId)) return;
+
+  pointerDrag.ghost.style.left = `${e.clientX}px`;
+  pointerDrag.ghost.style.top = `${e.clientY}px`;
 
   const column = document
     .elementFromPoint(e.clientX, e.clientY)
@@ -176,6 +187,8 @@ boardEl.addEventListener('pointerup', (e) => {
   const card = pointerDrag.cardEl;
   card.releasePointerCapture(e.pointerId);
   card.classList.remove('dragging');
+
+  pointerDrag.ghost.remove();
   boardEl
     .querySelectorAll('.column')
     .forEach((c) => c.classList.remove('drag-over'));
@@ -193,6 +206,7 @@ boardEl.addEventListener('pointerup', (e) => {
 boardEl.addEventListener('pointercancel', (e) => {
   if (!pointerDrag) return;
   pointerDrag.cardEl.classList.remove('dragging');
+  pointerDrag.ghost.remove();
   boardEl
     .querySelectorAll('.column')
     .forEach((c) => c.classList.remove('drag-over'));
