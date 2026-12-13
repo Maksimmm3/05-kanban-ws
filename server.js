@@ -228,6 +228,17 @@ function applyRemove(cardId) {
   return result.changes > 0;
 }
 
+function applyUpdate(cardId, title) {
+  const trimmed = typeof title === 'string' ? title.trim() : '';
+  if (!trimmed) return false;
+
+  const result = db
+    .prepare('UPDATE cards SET title = ? WHERE id = ?')
+    .run(trimmed, cardId);
+
+  return result.changes > 0;
+}
+
 server.on('upgrade', (req, socket) => {
   const key = req.headers['sec-websocket-key'];
   if (!key) {
@@ -294,6 +305,16 @@ server.on('upgrade', (req, socket) => {
             sendTextFrame(
               socket,
               JSON.stringify({ type: 'error', message: 'Card not found' }),
+            );
+          }
+        } else if (message.action === 'update') {
+          const ok = applyUpdate(message.id, message.title);
+          if (ok) {
+            broadcastState();
+          } else {
+            sendTextFrame(
+              socket,
+              JSON.stringify({ type: 'error', message: 'Update failed' }),
             );
           }
         }
