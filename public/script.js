@@ -122,6 +122,8 @@ function renderBoard(board) {
       const span = document.createElement('span');
       span.className = 'card-title';
       span.textContent = card.title;
+      span.title = 'Double-click to edit';
+      span.addEventListener('dblclick', () => startEdit(card.id, span));
       cardEl.appendChild(span);
 
       const removeBtn = document.createElement('button');
@@ -138,36 +140,103 @@ function renderBoard(board) {
   }
 }
 
+function startEdit(cardId, spanEl) {
+  const original = spanEl.textContent;
+
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'card-edit';
+  input.value = original;
+  input.maxLength = 120;
+  input.setAttribute('aria-label', 'Edit card title');
+
+  spanEl.replaceWith(input);
+  input.focus();
+  input.select();
+
+  let finished = false;
+
+  function finish(save) {
+    if (finished) return;
+    finished = true;
+
+    const newTitle = input.value.trim();
+    if (save && newTitle && newTitle !== original) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(
+          JSON.stringify({ action: 'update', id: cardId, title: newTitle }),
+        );
+      }
+    }
+
+    const newSpan = document.createElement('span');
+    newSpan.className = 'card-title';
+    newSpan.textContent = save && newTitle ? newTitle : original;
+    newSpan.title = 'Double-click to edit';
+    newSpan.addEventListener('dblclick', () => startEdit(cardId, newSpan));
+    input.replaceWith(newSpan);
+  }
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      finish(true);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      finish(false);
+    }
+  });
+
+  input.addEventListener('blur', () => finish(true));
+}
+
 let pointerDrag = null;
 
 boardEl.addEventListener('pointerdown', (e) => {
   const card = e.target.closest('.card');
   if (!card) return;
   if (e.button !== 0) return;
-
-  if (e.target.closest('button')) return;
+  if (e.target.closest('button, input')) return;
 
   const cardId = Number(card.dataset.cardId);
   if (!cardId) return;
 
-  const ghost = card.cloneNode(true);
-  ghost.classList.add('card-ghost');
-  ghost.style.left = `${e.clientX}px`;
-  ghost.style.top = `${e.clientY}px`;
-  document.body.appendChild(ghost);
-
-  pointerDrag = { cardId, cardEl: card, ghost };
-
-  card.setPointerCapture(e.pointerId);
-  card.classList.add('dragging');
-  e.preventDefault();
+  pointerDrag = {
+    cardId,
+    cardEl: card,
+    startX: e.clientX,
+    startY: e.clientY,
+    pointerId: e.pointerId,
+    started: false,
+    ghost: null,
+  };
 });
 
 boardEl.addEventListener('pointermove', (e) => {
   if (!pointerDrag) return;
+  if (e.pointerId !== pointerDrag.pointerId) return;
 
-  const card = pointerDrag.cardEl;
-  if (!card.hasPointerCapture(e.pointerId)) return;
+  if (!pointerDrag.started) {
+    const dx = e.clientX - pointerDrag.startX;
+    const dy = e.clientY - pointerDrag.startY;
+    if (Math.hypot(dx, dy) < 5) return;
+
+    pointerDrag.started = true;
+    const card = pointerDrag.cardEl;
+
+    card.setPointerCapture(e.pointerId);
+
+    const ghost = card.cloneNode(true);
+
+    ghost.classList.add('card-ghost');
+    ghost.style.left = `${e.clientX}px`;
+    ghost.style.top = `${e.clientY}px`;
+    document.body.appendChild(ghost);
+    pointerDrag.ghost = ghost;
+
+    card.classList.add('dragging');
+    e.preventDefault();
+  }
 
   pointerDrag.ghost.style.left = `${e.clientX}px`;
   pointerDrag.ghost.style.top = `${e.clientY}px`;
@@ -183,21 +252,26 @@ boardEl.addEventListener('pointermove', (e) => {
 
 boardEl.addEventListener('pointerup', (e) => {
   if (!pointerDrag) return;
+  if (e.pointerId !== pointerDrag.pointerId) return;
 
   const card = pointerDrag.cardEl;
   card.releasePointerCapture(e.pointerId);
   card.classList.remove('dragging');
 
-  pointerDrag.ghost.remove();
+  if (pointerDrag.ghost) {
+    pointerDrag.ghost.remove();
+  }
   boardEl
     .querySelectorAll('.column')
     .forEach((c) => c.classList.remove('drag-over'));
 
-  const column = document
-    .elementFromPoint(e.clientX, e.clientY)
-    ?.closest('.column');
-  if (column && column.dataset.columnId) {
-    sendMove(pointerDrag.cardId, column.dataset.columnId);
+  if (pointerDrag.started) {
+    const column = document
+      .elementFromPoint(e.clientX, e.clientY)
+      ?.closest('.column');
+    if (column && column.dataset.columnId) {
+      sendMove(pointerDrag.cardId, column.dataset.columnId);
+    }
   }
 
   pointerDrag = null;
@@ -206,7 +280,9 @@ boardEl.addEventListener('pointerup', (e) => {
 boardEl.addEventListener('pointercancel', (e) => {
   if (!pointerDrag) return;
   pointerDrag.cardEl.classList.remove('dragging');
-  pointerDrag.ghost.remove();
+  if (pointerDrag.ghost) {
+    pointerDrag.ghost.remove();
+  }
   boardEl
     .querySelectorAll('.column')
     .forEach((c) => c.classList.remove('drag-over'));
