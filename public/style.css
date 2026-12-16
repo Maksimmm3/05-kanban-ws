@@ -1,4 +1,5 @@
-:root {
+:root,
+:root[data-theme='light'] {
   --bg: #fafafa;
   --surface: #ffffff;
   --surface-alt: #f0f0f0;
@@ -16,7 +17,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --bg: #1a1a1a;
     --surface: #2a2a2a;
     --surface-alt: #333333;
@@ -32,6 +33,23 @@
     --focus-accent: rgba(90, 163, 240, 0.35);
     --focus-danger: rgba(255, 85, 85, 0.35);
   }
+}
+
+:root[data-theme='dark'] {
+  --bg: #1a1a1a;
+  --surface: #2a2a2a;
+  --surface-alt: #333333;
+  --text: #e0e0e0;
+  --text-muted: #999999;
+  --text-subtle: #aaaaaa;
+  --border: #444444;
+  --accent: #5aa3f0;
+  --accent-soft: #2a3a4a;
+  --danger: #f55;
+  --shadow: rgba(0, 0, 0, 0.3);
+  --shadow-strong: rgba(0, 0, 0, 0.5);
+  --focus-accent: rgba(90, 163, 240, 0.35);
+  --focus-danger: rgba(255, 85, 85, 0.35);
 }
 
 body {
@@ -197,4 +215,26 @@ h1 {
 
 #add-title[aria-invalid='true']:focus {
   box-shadow: 0 0 0 2px var(--focus-danger);
+}
+
+.theme-toggle {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1.1rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.theme-toggle:hover {
+  background: var(--surface-alt);
 }

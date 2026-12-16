@@ -289,4 +289,34 @@ boardEl.addEventListener('pointercancel', (e) => {
   pointerDrag = null;
 });
 
+const themeToggle = document.getElementById('theme-toggle');
+const root = document.documentElement;
+
+function getEffectiveTheme() {
+  const stored = localStorage.getItem('theme');
+  if (stored === 'dark' || stored === 'light') return stored;
+  return window.matchMedia('(prefers-color-scheme: dark)').matches
+    ? 'dark'
+    : 'light';
+}
+
+function applyTheme(theme) {
+  root.setAttribute('data-theme', theme);
+  themeToggle.textContent = theme === 'dark' ? '☀️' : '🌙';
+}
+
+const storedTheme = localStorage.getItem('theme');
+if (storedTheme === 'dark' || storedTheme === 'light') {
+  applyTheme(storedTheme);
+} else {
+  themeToggle.textContent = getEffectiveTheme() === 'dark' ? '☀️' : '🌙';
+}
+
+themeToggle.addEventListener('click', () => {
+  const current = getEffectiveTheme();
+  const next = current === 'dark' ? 'light' : 'dark';
+  applyTheme(next);
+  localStorage.setItem('theme', next);
+});
+
 connect();
