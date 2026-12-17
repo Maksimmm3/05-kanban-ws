@@ -109,6 +109,8 @@ function renderBoard(board) {
     const colEl = document.createElement('div');
     colEl.className = 'column';
     colEl.dataset.columnId = col.id;
+    colEl.setAttribute('role', 'list');
+    colEl.setAttribute('aria-label', col.title);
 
     const title = document.createElement('h2');
     title.textContent = col.title;
@@ -118,6 +120,9 @@ function renderBoard(board) {
       const cardEl = document.createElement('div');
       cardEl.className = 'card';
       cardEl.dataset.cardId = card.id;
+      cardEl.tabIndex = 0;
+      cardEl.setAttribute('role', 'listitem');
+      cardEl.setAttribute('aria-label', `${card.title}, in ${col.title}`);
 
       const span = document.createElement('span');
       span.className = 'card-title';
@@ -287,6 +292,19 @@ boardEl.addEventListener('pointercancel', (e) => {
     .querySelectorAll('.column')
     .forEach((c) => c.classList.remove('drag-over'));
   pointerDrag = null;
+});
+
+boardEl.addEventListener('keydown', (e) => {
+  const card = e.target.closest('.card');
+  if (!card) return;
+
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const cards = [...boardEl.querySelectorAll('.card')];
+    const idx = cards.indexOf(card);
+    const next = e.key === 'ArrowDown' ? cards[idx + 1] : cards[idx - 1];
+    if (next) next.focus();
+  }
 });
 
 const themeToggle = document.getElementById('theme-toggle');
