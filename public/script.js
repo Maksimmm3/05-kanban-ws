@@ -304,8 +304,33 @@ boardEl.addEventListener('keydown', (e) => {
     const idx = cards.indexOf(card);
     const next = e.key === 'ArrowDown' ? cards[idx + 1] : cards[idx - 1];
     if (next) next.focus();
+    return;
+  }
+
+  if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    e.preventDefault();
+    const currentColumn = card.closest('.column');
+    const columnId = currentColumn.dataset.columnId;
+    const columnIndex = COLUMN_IDS.indexOf(columnId);
+
+    const targetIndex =
+      e.key === 'ArrowLeft' ? columnIndex - 1 : columnIndex + 1;
+    if (targetIndex < 0 || targetIndex >= COLUMN_IDS.length) return;
+
+    const targetColumnId = COLUMN_IDS[targetIndex];
+    const cardId = Number(card.dataset.cardId);
+    sendMove(cardId, targetColumnId);
+
+    focusCardById(cardId);
   }
 });
+
+function focusCardById(cardId) {
+  requestAnimationFrame(() => {
+    const el = boardEl.querySelector(`.card[data-card-id="${cardId}"]`);
+    if (el) el.focus();
+  });
+}
 
 const themeToggle = document.getElementById('theme-toggle');
 const root = document.documentElement;
