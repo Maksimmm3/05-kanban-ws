@@ -9,11 +9,15 @@ A lightweight collaborative task board featuring real-time synchronization acros
 - **Real-time synchronization** — instant board updates across connected clients using WebSocket.
 - **Custom WebSocket implementation** — handshake, frame parsing, masking, ping/pong (RFC 6455).
 - **Persistent storage** — SQLite with automatic schema initialization and sample data seeding.
-- **Card operations** — create, move between columns, and delete cards with client-side and server-side validation.
-- **Drag and drop** — native HTML5 Drag and Drop API.
+- **Full CRUD** — create, edit (inline), move, and delete cards with client-side and server-side validation.
+- **Drag and drop** — works with mouse, touch, and keyboard:
+  - Pointer Events for mouse and touch.
+  - `Alt+ArrowLeft` / `Alt+ArrowRight` to move a focused card between columns.
+  - `ArrowUp` / `ArrowDown` to navigate between cards.
 - **Connection management** — heartbeat monitoring and automatic reconnection with exponential backoff.
 - **Responsive UI** — CSS Grid, Flexbox, and media queries.
-- **Accessibility** — ARIA attributes and focus management.
+- **Dark theme** — follows `prefers-color-scheme` by default, with a manual toggle persisted in `localStorage`.
+- **Accessibility** — ARIA attributes, focus management, keyboard navigation, visible focus indicators.
 
 ## Tech Stack
 
@@ -71,6 +75,16 @@ node --experimental-sqlite server.js
 Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 Open the same URL in a second tab to test real-time synchronization.
+
+## Keyboard Shortcuts
+
+| Key                                | Action                                      |
+| ---------------------------------- | ------------------------------------------- |
+| `Tab`                              | Focus next card or control                  |
+| `ArrowUp` / `ArrowDown`            | Move focus between cards                    |
+| `Alt+ArrowLeft` / `Alt+ArrowRight` | Move focused card to previous / next column |
+| `Enter` (on focused card)          | Start editing the card title                |
+| `Enter` / `Escape` (while editing) | Save / cancel edit                          |
 
 ## Architecture
 
